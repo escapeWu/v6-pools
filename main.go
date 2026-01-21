@@ -7,53 +7,53 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"sync"
+	"os"
 )
 
 var cidr string
 var port int
+var username string
+var password string
 
 func main() {
-
 	flag.IntVar(&port, "port", 52122, "server port")
 	flag.StringVar(&cidr, "cidr", "", "ipv6 cidr")
+	flag.StringVar(&username, "user", "", "proxy username (optional)")
+	flag.StringVar(&password, "pass", "", "proxy password (optional)")
 	flag.Parse()
+
+	// 支持环境变量覆盖
+	if envCidr := os.Getenv("IPV6_CIDR"); envCidr != "" {
+		cidr = envCidr
+	}
+	if envUser := os.Getenv("PROXY_USER"); envUser != "" {
+		username = envUser
+	}
+	if envPass := os.Getenv("PROXY_PASS"); envPass != "" {
+		password = envPass
+	}
 
 	if cidr == "" {
 		log.Fatal("cidr is empty")
 	}
 
-	httpPort := port
-	socks5Port := port + 1
-
-	if socks5Port > 65535 {
-		log.Fatal("port too large")
-	}
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-
-	go func() {
-		err := socks5Server.ListenAndServe("tcp", fmt.Sprintf("0.0.0.0:%d", socks5Port))
-		if err != nil {
-			log.Fatal("socks5 Server err:",err)
-		}
-
-	}()
-	go func() {
-		err := http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", httpPort), httpProxy)
-		if err != nil {
-			log.Fatal("http Server err",err)
-		}
-	}()
-
+	// 初始化认证
+	authEnabled := username != "" && password != ""
+	initHttpProxy(authEnabled)
 
 	log.Println("server running ...")
-	log.Printf("http running on 0.0.0.0:%d", httpPort)
-	log.Printf("socks5 running on 0.0.0.0:%d", socks5Port)
+	log.Printf("http running on 0.0.0.0:%d", port)
 	log.Printf("ipv6 cidr:[%s]", cidr)
-	wg.Wait()
+	if authEnabled {
+		log.Printf("authentication: ENABLED (user: %s)", username)
+	} else {
+		log.Println("authentication: DISABLED (public proxy)")
+	}
 
+	err := http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", port), httpProxy)
+	if err != nil {
+		log.Fatal("http Server err", err)
+	}
 }
 
 func generateRandomIPv6(cidr string) (string, error) {

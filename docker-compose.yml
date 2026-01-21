@@ -1,0 +1,14 @@
+version: '3'
+services:
+  ipv6-proxy:
+    build: .
+    container_name: go-ipv6-proxy
+    restart: always
+    network_mode: "host"  # 必须使用 host 模式才能绑定宿主机的 IPv6
+    command:
+      - "--port=${HTTP_PORT:-52122}"
+      - "--cidr=${IPV6_CIDR}"
+      - "--user=${PROXY_USER:-}"
+      - "--pass=${PROXY_PASS:-}"
+    env_file:
+      - .env
